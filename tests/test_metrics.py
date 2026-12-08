@@ -1,4 +1,4 @@
-"""P3: the call-list metric does what we claim.
+"""The call-list metric does what we claim.
 
 Precision@k asks: of the k prospects ranked highest, what share are real positives? These two tests check
 the two extremes on a tiny 5-prospect list with 2 positives.

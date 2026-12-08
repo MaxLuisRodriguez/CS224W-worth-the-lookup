@@ -1,4 +1,4 @@
-"""M2: train the relational GNN, evaluate it while hiding a growing share of the graph, save the weights.
+"""Train the relational GNN, evaluate it while hiding a growing share of the graph, save the weights.
 
 What this script answers:
     How well does the graph model rank prospects when it can see every row, and how much of that quality
@@ -18,7 +18,7 @@ Options:
 Evaluation reveals each distinct row with probability p, for every p in --eval_p (1.0 = full graph).
 
 How to run (from the repo root):
-    python scripts/train_rdl.py --dataset rel-event --task user-ignore --train_reveal full --seed 0
+    python scripts/scorer/train_rdl.py --dataset rel-event --task user-ignore --train_reveal full --seed 0
 
 Reads the RelBench dataset and task (downloaded on first use, cached after that).
 Writes outputs/<dataset>/<task>/rdl_<train_reveal>_<hide>_ep<epochs>_seed<seed>.json (metrics) and .pt (weights).
@@ -218,7 +218,7 @@ def main():
     (out_dir / f"{stem}.json").write_text(json.dumps(results, indent=2))
     # state_dict() is only the learned weights (a dict of tensors). To reload them, build RDLModel the same
     # way and call load_state_dict, as run_frontier.py does.
-    torch.save(model.state_dict(), out_dir / f"{stem}.pt")       # trained weights, reloaded by M7-M9
+    torch.save(model.state_dict(), out_dir / f"{stem}.pt")       # trained weights, reloaded by the lookup experiments
     print("saved", out_dir / f"{stem}.json", "and", out_dir / f"{stem}.pt")
 
 

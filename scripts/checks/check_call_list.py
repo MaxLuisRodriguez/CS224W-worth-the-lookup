@@ -1,12 +1,12 @@
-"""M6: sample one call list into one subgraph and print its structure: rows, hops, sharing, forward-pass time.
+"""Sample one call list into one subgraph and print its structure: rows, hops, sharing, forward-pass time.
 
 Question it answers: what does one call list look like as a graph, and how much do its prospects share?
 A call list is N prospects (default 128) to be ranked on one day. All of their 2-hop neighborhoods are
-sampled ONCE into a single batch. That batch is the world the lookup agent explores later (M7).
+sampled ONCE into a single batch. That batch is the world the lookup agent explores (src/wtl/lookup.py).
 
 How to run (from the repo root):
-    python scripts/check_call_list.py                                        # rel-f1, for development
-    python scripts/check_call_list.py --dataset rel-event --task user-ignore
+    python scripts/checks/check_call_list.py                                        # rel-f1, for development
+    python scripts/checks/check_call_list.py --dataset rel-event --task user-ignore
 
 What it prints, in order:
 1. The list: dataset, number of prospects, whether they all share one prediction day, and how many
@@ -27,7 +27,7 @@ single day has enough drivers, so prospects are drawn from all days and the same
 times. That is fine for development only. When the hop-2 table is the prospect table itself, an extra note
 gives the share of those entities that are prospects on this list (always visible, never enriched).
 
-Where it fits: milestone module M6 (one call list, one subgraph), before the lookup environment (M7).
+Where it fits: run it before check_lookup.py, which plays lookups on a list sampled the same way.
 """
 import argparse
 import time

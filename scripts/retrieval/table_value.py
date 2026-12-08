@@ -1,4 +1,4 @@
-"""M9 (E4): what's worth a lookup? Fetch one table of the prospects' own rows at a time and measure the gain.
+"""What's worth a lookup? Fetch one table of the prospects' own rows at a time and measure the gain.
 
 For each table: pull it for every prospect ("pull only"), then also enrich everything those rows list
 ("pull + enrich"). Report the AUROC gain over zero lookups, and the gain per 100 lookups spent.
@@ -14,7 +14,7 @@ What this answers:
     a policy what to buy first.
 
 How to run (from the repo root), after train_rdl.py has saved weights:
-    python scripts/table_value.py --dataset rel-event --task user-ignore --lists 30
+    python scripts/retrieval/table_value.py --dataset rel-event --task user-ignore --lists 30
 
 Reads outputs/<dataset>/<task>/<run>.pt (the frozen trained weights).
 Writes outputs/<dataset>/<task>/table_value.json (one row per list and table) and prints a markdown table.

@@ -1,4 +1,4 @@
-"""P4: do prospects on a call list share entities? This is the premise behind planning lookups jointly.
+"""Do prospects on a call list share entities? This is the premise behind planning lookups jointly.
 
 For random call lists of N users from a task's validation day, count every entity (ad, event, friend, ...)
 the users touched up to that day, and how many list members touched each one.
@@ -10,19 +10,19 @@ list together, with one shared cache, instead of researching each prospect on it
 How it works: plain SQL over the raw parquet tables, using DuckDB. It does not build the graph or load a
 model. It downloads only the few files it needs from Hugging Face (internet needed the first time).
 Because it reads the raw tables, it sees every touch up to the cutoff; the GNN's sampler keeps at most a
-fixed number of neighbors per prospect, and scripts/check_call_list.py (M6) answers the same question on
+fixed number of neighbors per prospect, and scripts/checks/check_call_list.py answers the same question on
 that sampled graph.
 
 How to run (from the repo root):
-    python scripts/sharing_stats.py                                    # rel-avito
-    python scripts/sharing_stats.py --dataset rel-event --num_lists 50
+    python scripts/explore/sharing_stats.py                                    # rel-avito
+    python scripts/explore/sharing_stats.py --dataset rel-event --num_lists 50
 
 What it prints: the dataset, number of lists, list size and day, then a small table with one row per kind
 of entity (ad, category, location on rel-avito; event, friend on rel-event) and four columns averaged over
 the lists (defined in the "Summarize" section below), and finally the share of prospects with no history
 at all. Sharing shows up as a "shared" share above 0 and a "saved_by_cache" share above 0.
 
-Where it fits: proposal step P4 (why these datasets): it checks the premise before any model is built.
+Where it fits: it checks the premise before any model is built.
 """
 import argparse
 

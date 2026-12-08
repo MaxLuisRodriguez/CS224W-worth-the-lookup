@@ -1,4 +1,4 @@
-"""M1: check partial observation on one mini-batch before training with it.
+"""Check partial observation on one mini-batch before training with it.
 
 Question it answers: when we hide part of the graph from the model, does the hiding behave correctly?
 Hiding rows is how the project simulates a research agent that has not looked them up yet.
@@ -15,8 +15,8 @@ What it does:
 3. Score the batch in each hide mode.
 
 How to run (from the repo root):
-    python scripts/check_reveal.py              # rel-f1, 8 targets, p = 0.5
-    python scripts/check_reveal.py --p 0        # nothing revealed except the targets themselves
+    python scripts/checks/check_reveal.py              # rel-f1, 8 targets, p = 0.5
+    python scripts/checks/check_reveal.py --p 0        # nothing revealed except the targets themselves
 
 A passing output, in words:
 - Every table line ends with "inconsistent rows: 0".
@@ -30,8 +30,8 @@ One case to know about: random_reveal always reveals the targets, even when thei
 friends of other users on the list), that other copy can stay hidden, and the target table would then
 show a nonzero count. Every other table must show 0.
 
-Where it fits: milestone module M1 (the model that can hide rows), right after src/wtl/model.py and
-src/wtl/reveal.py are written.
+Where it fits: run it before training on partial views; it exercises src/wtl/model.py and
+src/wtl/reveal.py.
 """
 import argparse
 

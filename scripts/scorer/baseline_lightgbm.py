@@ -1,4 +1,4 @@
-"""P7: LightGBM on each target's own row only. This is the "zero lookups" reference point.
+"""LightGBM on each target's own row only. This is the "zero lookups" reference point.
 
 What this answers:
     How well can we rank prospects using ONLY the facts in each prospect's own row, with no graph and no
@@ -10,7 +10,7 @@ How it works:
     example a user's profile row on rel-event). No other table is used.
 
 How to run (from the repo root):
-    python scripts/baseline_lightgbm.py --dataset rel-event --task user-ignore
+    python scripts/scorer/baseline_lightgbm.py --dataset rel-event --task user-ignore
 
 Reads the RelBench dataset and task. Writes nothing; it prints three lines.
 

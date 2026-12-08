@@ -1,4 +1,4 @@
-"""M9: retrieval-budget frontiers.
+"""Retrieval-budget frontiers.
 
 What this answers:
     A research agent has a call list of N prospects and can only afford so many lookups. For each lookup
@@ -24,7 +24,7 @@ Key ideas:
       are only compared fairly when they share the same sampled subgraphs, which happens within one run.
 
 How to run (from the repo root), after train_rdl.py has saved weights:
-    python scripts/run_frontier.py --dataset rel-event --task user-ignore --lists 100 --name lists100
+    python scripts/retrieval/run_frontier.py --dataset rel-event --task user-ignore --lists 100 --name lists100
 
 Reads outputs/<dataset>/<task>/<run>.pt (the frozen trained weights).
 Writes outputs/<dataset>/<task>/frontier_<name>.json, updated after every list.

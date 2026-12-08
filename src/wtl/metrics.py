@@ -94,7 +94,7 @@ def call_list_metrics(y_true, scores, list_size: int = 128, num_lists: int = 200
 
 
 #
-# One call list at one budget, and confidence intervals over lists (M9)
+# One call list at one budget, and confidence intervals over lists
 #
 
 def list_metrics(y_true, scores) -> dict:

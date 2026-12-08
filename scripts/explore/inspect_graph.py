@@ -1,11 +1,11 @@
-"""P5: build the relational graph for a task, sample one mini-batch, and run the model on it once.
+"""Build the relational graph for a task, sample one mini-batch, and run the model on it once.
 
 Question it answers: what does the graph look like, and does the whole pipeline run from data to scores?
 It is a quick look, not a test: nothing here can fail except by crashing.
 
 How to run (from the repo root):
-    python scripts/inspect_graph.py                                         # rel-f1, 8 targets
-    python scripts/inspect_graph.py --dataset rel-event --task user-ignore
+    python scripts/explore/inspect_graph.py                                         # rel-f1, 8 targets
+    python scripts/explore/inspect_graph.py --dataset rel-event --task user-ignore
 
 What it prints, in order:
 1. The full graph: every node type (one per table) and every edge type. Each foreign key gives two edge
@@ -19,7 +19,8 @@ What it prints, in order:
 A healthy run prints all three parts without errors. The first run on a dataset also converts every table
 into tensors and caches them under ~/.cache/wtl, so it takes longer than later runs.
 
-Where it fits: proposal step P5 (which model), and again in B1 to build rel-event on the GPU instance.
+Where it fits: the first end-to-end run on a new dataset. It also builds and caches the graph that
+every later script reuses.
 """
 import argparse
 

@@ -1,4 +1,4 @@
-"""M9 (E3): the frontier figure and table.
+"""The frontier figure and table.
 
 Mean metric over call lists at each budget, one line per policy, with 95% bootstrap intervals; zero lookups and
 full information as reference lines. Prints the same numbers as a markdown table.
@@ -8,11 +8,12 @@ What this answers:
     get to full information?
 
 How to run (from the repo root), after run_frontier.py:
-    python scripts/fig_frontier.py --dataset rel-event --task user-ignore --name lists100 --metric auroc
+    python scripts/retrieval/fig_frontier.py --dataset rel-event --task user-ignore --name lists100 --metric auroc
     Add --ref "LightGBM, own row" <value> to draw an extra reference line (it can be repeated).
 
 Reads outputs/<dataset>/<task>/frontier_<name>.json.
-Writes the figure to --out (default milestone/figures/frontier_<dataset>_<metric>.pdf) and prints the table.
+Writes the figure to --out (default outputs/<dataset>/<task>/frontier_<name>_<metric>.pdf) and prints the
+table.
 
 How to read the figure:
     x-axis: lookups per prospect (the budget), on a log2 scale, so each doubling takes the same width.
@@ -50,7 +51,7 @@ args = parser.parse_args()
 
 # Load the per-list records written by run_frontier.py, and decide where the figure goes.
 lists = json.loads((Path("outputs") / args.dataset / args.task / f"frontier_{args.name}.json").read_text())["lists"]
-out = Path(args.out or f"milestone/figures/frontier_{args.dataset}_{args.metric}.pdf")
+out = Path(args.out or Path("outputs") / args.dataset / args.task / f"frontier_{args.name}_{args.metric}.pdf")
 
 # Color and legend label for each policy; the dict order is also the drawing and legend order.
 STYLE = {                                  # fixed order: a policy keeps its color in every figure

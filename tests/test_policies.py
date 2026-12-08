@@ -1,4 +1,4 @@
-"""M8: every policy spends exactly its budget, using legal lookups only.
+"""Every policy spends exactly its budget, using legal lookups only.
 
 The policy comparison is only fair if every policy gets the same number of paid lookups, and none of them
 breaks the environment's rules (such as list before get).

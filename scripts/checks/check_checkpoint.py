@@ -1,11 +1,11 @@
-"""M2: reload a saved checkpoint and confirm it scores the validation set like the run that saved it.
+"""Reload a saved checkpoint and confirm it scores the validation set like the run that saved it.
 
 Question it answers: can the trained weights come back from disk? Later modules (the lookup environment
 and the lookup policies) rebuild the model and load these weights instead of retraining, so this must work.
 
-How to run (from the repo root), after scripts/train_rdl.py has saved a run:
-    python scripts/check_checkpoint.py
-    python scripts/check_checkpoint.py --dataset rel-event --task user-ignore --run rdl_full_drop_ep20_seed0
+How to run (from the repo root), after scripts/scorer/train_rdl.py has saved a run:
+    python scripts/checks/check_checkpoint.py
+    python scripts/checks/check_checkpoint.py --dataset rel-event --task user-ignore --run rdl_full_drop_ep20_seed0
 
 --run is the saved file's name without ".pt". train_rdl.py writes outputs/<dataset>/<task>/<run>.pt
 (the weights) next to <run>.json (the metrics it measured).
@@ -16,7 +16,7 @@ printed for the same run: the loader samples fresh neighborhoods on every pass, 
 An error while loading means the model's architecture changed between saving and loading (for example,
 src/wtl/model.py was edited in between).
 
-Where it fits: milestone module M2 (train once, save the weights).
+Where it fits: run it after scripts/scorer/train_rdl.py, before any experiment that reloads the weights.
 """
 import argparse
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Call lists and the lookup environment (M6, M7).
+"""Call lists and the lookup environment.
 
 A call list is N prospects scored on one day. Their 2-hop neighborhoods are sampled ONCE into one batch, and
 an agent then fetches rows with two kinds of lookup. Each lookup costs 1 if it reveals anything new, and 0 if
@@ -21,7 +21,7 @@ from wtl.metrics import list_metrics
 
 
 #
-# M6 : One call list, one subgraph
+# One call list, one subgraph
 #
 # Building a neighbor sampler converts the whole graph to a sorted (CSC) layout, which takes seconds on
 # rel-event. Scripts that sample hundreds of call lists build it once per graph and reuse it. It is built
@@ -30,6 +30,15 @@ _SAMPLERS = {}
 
 
 def _sampler(data, num_neighbors):
+    """The neighbor sampler for this graph and fan-out: built on first use, then reused.
+
+    Args:
+        data:          the full HeteroData graph
+        num_neighbors: rows sampled per hop, e.g. (128, 64)
+
+    Returns:
+        A NeighborSampler that draws, uniformly, only rows dated at or before each target's prediction time.
+    """
     key = (id(data), tuple(num_neighbors))
     if key not in _SAMPLERS:
         _SAMPLERS[key] = NeighborSampler(data, num_neighbors=list(num_neighbors), time_attr="time",

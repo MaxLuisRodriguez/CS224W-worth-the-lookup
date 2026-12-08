@@ -12,8 +12,8 @@ targets' own rows are counted apart from the neighbors the sampler added, becaus
 includes a target's own row, whatever its date.
 
 How to run (from the repo root):
-    python scripts/check_leakage.py                                         # rel-f1, 5 batches per split
-    python scripts/check_leakage.py --dataset rel-event --task user-ignore
+    python scripts/checks/check_leakage.py                                         # rel-f1, 5 batches per split
+    python scripts/checks/check_leakage.py --dataset rel-event --task user-ignore
 
 A passing output, in words: for each split, one line per (table, role) with the rows checked and how many
 are dated after the target's prediction time. Every "sampled neighbor" line must show 0. A "target's own

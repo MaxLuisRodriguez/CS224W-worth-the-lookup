@@ -1,4 +1,4 @@
-"""P7: every sampled row is dated no later than the prediction time of the target it was sampled for.
+"""Every sampled row is dated no later than the prediction time of the target it was sampled for.
 
 This is the no-leakage check. If the sampler let in rows from after the prediction time, the model could
 peek at the future, and its scores would look better than they could be in real use.

@@ -18,7 +18,7 @@ class GloveTextEmbedding:
     """Callable that maps a batch of strings to 300-d averaged GloVe word vectors (fast, CPU-friendly).
 
     torch_frame calls this object like a function on batches of a text column's values while it
-    "materializes" a table into tensors (P5 step 2; the call happens inside wtl.data.build_graph).
+    "materializes" a table into tensors (the call happens inside wtl.data.build_graph).
     GloVe is a fixed table of pre-trained word vectors: words used in similar contexts get similar
     vectors. Averaging them gives one rough "meaning" vector per string.
 
@@ -27,6 +27,7 @@ class GloveTextEmbedding:
     """
 
     def __init__(self, device: Optional[str] = None):
+        """Load the GloVe model (about 480 MB, downloaded on first use and cached after that)."""
         # This particular model has no neural network: it looks up each word's GloVe vector and averages them.
         # SentenceTransformer(name): downloads the named model the first time, then loads it from cache.
         self.model = SentenceTransformer(

@@ -2,8 +2,31 @@
 [project]
 name = "wtl"
 version = "0.1.0"
-description = "Worth the Lookup: budgeted relational retrieval for call-list prioritization"
+description = "Worth the Lookup: budgeted relational retrieval for ranking with graph neural networks"
+readme = "README.md"
 requires-python = ">=3.10"
+authors = [{ name = "Max Rodriguez" }]
+
+# Core dependencies. Install torch and pyg-lib first (see the README), because their builds depend on the
+# machine (CPU or a specific CUDA version). Tested versions are listed in the README.
+dependencies = [
+    "torch",
+    "torch-geometric",
+    "pytorch-frame",
+    "relbench",
+    "sentence-transformers",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+]
+
+# Optional extras: pip install -e ".[all]" installs every one of them.
+[project.optional-dependencies]
+baseline = ["lightgbm"]                                       # scripts/scorer/baseline_lightgbm.py
+plots = ["matplotlib"]                                        # scripts/retrieval/fig_frontier.py
+explore = ["duckdb", "pyarrow", "pyyaml", "huggingface_hub"]  # scripts/explore/{dataset_card,sharing_stats}.py
+test = ["pytest"]
+all = ["wtl[baseline,plots,explore,test]"]
 
 # How to build the package: the standard setuptools backend.
 [build-system]

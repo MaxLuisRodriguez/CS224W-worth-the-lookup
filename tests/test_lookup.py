@@ -1,4 +1,4 @@
-"""M7: the lookup environment's three guarantees.
+"""The lookup environment's three guarantees.
 
 1. Fetching everything gives exactly the full model's scores, so hiding rows is the only thing a budget changes.
 2. Looking up something already in the cache is free.

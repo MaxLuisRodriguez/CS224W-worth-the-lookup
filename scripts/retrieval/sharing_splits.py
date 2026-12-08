@@ -1,4 +1,4 @@
-"""M9 (E5): does the batch-aware advantage grow with sharing?
+"""Does the batch-aware advantage grow with sharing?
 
 Reads a frontier file, gives every call list one number (coverage's AUROC minus case-local's, averaged over
 budgets up to --max_budget), splits the lists into thirds by how much they share, and compares the thirds.
@@ -13,7 +13,7 @@ Why ask this:
 run_frontier.py with every lookup made).
 
 How to run (from the repo root), after run_frontier.py:
-    python scripts/sharing_splits.py --dataset rel-event --task user-ignore --name lists100
+    python scripts/retrieval/sharing_splits.py --dataset rel-event --task user-ignore --name lists100
 
 Reads outputs/<dataset>/<task>/frontier_<name>.json. Writes nothing; it prints a markdown table.
 

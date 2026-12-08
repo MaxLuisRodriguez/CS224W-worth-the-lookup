@@ -12,4 +12,5 @@ Package map (roughly in pipeline order):
 - lookup.py:   the lookup environment (pull / enrich, budget, cache) for one call list
 - policies.py: strategies that decide which lookup to make next
 - metrics.py:  ranking metrics on call lists (AUROC, AP, Precision@K) and bootstrap intervals
+- runs.py:     rebuild a trained model and its graph from the settings saved next to its weights
 """

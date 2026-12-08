@@ -5,7 +5,7 @@ wtl.data.make_loader; it returns one score (a logit) per target, e.g. per prospe
 In short: every sampled row first becomes a vector of 128 numbers, then two rounds of message passing
 let each row mix in its neighbors' vectors, and finally the target's own vector is turned into a score.
 
-The model can also see only part of the graph (M1), which is what makes lookups matter:
+The model can also see only part of the graph, which is what makes lookups matter:
   hide="drop": unrevealed rows are cut out of message passing (their edges are removed)
   hide="mask": unrevealed rows stay in the graph as stubs, represented by a learned per-table [MASK] vector
 """
@@ -34,6 +34,7 @@ class RDLModel(torch.nn.Module):
 
     def __init__(self, data, col_stats, channels: int = 128, num_layers: int = 2, aggr: str = "sum",
                  target_time: bool = True):
+        """Build the four parts: row encoder, recency encoder, message passing, scoring head (args above)."""
         super().__init__()
         self.target_time = target_time
         # Part 1, row encoder. Turns each row's raw column values into one vector.

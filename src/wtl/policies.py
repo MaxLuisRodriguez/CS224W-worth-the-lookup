@@ -1,4 +1,4 @@
-"""Lookup policies (M8). Each one proposes the next k lookups for a call list; the frontier runner applies them.
+"""Lookup policies. Each one proposes the next k lookups for a call list; the frontier runner applies them.
 
 A policy is a rule for spending a lookup budget: given what has been fetched so far, which lookups come next?
 The policies differ in what they look at: nothing (random), one prospect at a time (case_local,
@@ -142,7 +142,7 @@ def coverage(cl, k, model, rng) -> list:
 # The label-informed reference (uses the labels; never deployable; not a guaranteed upper bound)
 #
 def list_loss(p: torch.Tensor, y: torch.Tensor) -> float:
-    """Total binary cross-entropy over the list: the quantity the batch value (proposal Eq. 5) reduces.
+    """Total binary cross-entropy over the list. A lookup's "batch value" is how much it lowers this total.
 
     Args:
         p: shape [N], predicted probabilities

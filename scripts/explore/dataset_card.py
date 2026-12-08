@@ -1,4 +1,4 @@
-"""P3: a dataset card for the proposal, built from RelBench's own manifests on Hugging Face.
+"""A dataset card built from RelBench's own manifests on Hugging Face.
 
 Reads each table's row count from its parquet footer (a few KB), so nothing large is downloaded.
 
@@ -14,13 +14,13 @@ Only the task's train and val label tables are read in full, because the positiv
 The test labels are never read.
 
 How to run (from the repo root; needs internet access):
-    python scripts/dataset_card.py                                     # rel-event / user-ignore
-    python scripts/dataset_card.py --dataset rel-f1 --task driver-top3
+    python scripts/explore/dataset_card.py                                     # rel-event / user-ignore
+    python scripts/explore/dataset_card.py --dataset rel-f1 --task driver-top3
 
 A healthy run prints a heading with the dataset description, the two cutoff dates, one Markdown row per
 database table, then the task description and a split table whose test row says "held out".
 
-Where it fits: proposal step P3 (dataset, task and metric).
+Where it fits: describing a dataset and task before any model is built (see also peek_data.py).
 """
 import argparse
 

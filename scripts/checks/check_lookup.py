@@ -1,4 +1,4 @@
-"""M7: four checks of the lookup environment on one call list, scored by a trained model.
+"""Four checks of the lookup environment on one call list, scored by a trained model.
 
 Question it answers: does the lookup environment keep its promises? The environment (src/wtl/lookup.py) is
 the game a lookup policy plays. It starts from one call list where only the prospects are visible, and it
@@ -14,16 +14,16 @@ The four checks:
   (d) enriching before any pull is refused: an entity can only be fetched once a pulled row lists it
       ("list before get")
 
-How to run (from the repo root), after scripts/train_rdl.py has saved a model:
-    python scripts/check_lookup.py
-    python scripts/check_lookup.py --dataset rel-event --task user-ignore
+How to run (from the repo root), after scripts/scorer/train_rdl.py has saved a model:
+    python scripts/checks/check_lookup.py
+    python scripts/checks/check_lookup.py --dataset rel-event --task user-ignore
 
 A passing output, in words: (a) and (b) print True, and "every sampled row fetched" is True; (c) prints
 "costs 1 then 0"; (d) prints "refused" followed by the list-before-get message. Under (b) it also reports
 what full retrieval costs, the paid lookups per table, and the share of listed entities that 2 or more
 prospects point to.
 
-Where it fits: milestone module M7 (the lookup environment), after M6 (scripts/check_call_list.py).
+Where it fits: run it after scripts/scorer/train_rdl.py and scripts/checks/check_call_list.py.
 tests/test_lookup.py guards the same guarantees as unit tests.
 """
 import argparse

@@ -1,12 +1,12 @@
-"""P2: load a RelBench database and task with no login, and print what's in it.
+"""Load a RelBench database and task with no login, and print what's in it.
 
 Question it answers: which tables, keys, dates and labels does a RelBench dataset contain?
 RelBench is a benchmark of real relational databases (several linked tables) with prediction tasks defined
 on them. The data is public on Hugging Face, so no account or login is needed.
 
 How to run (from the repo root):
-    python scripts/peek_data.py                                        # rel-f1 / driver-top3
-    python scripts/peek_data.py --dataset rel-event --task user-ignore
+    python scripts/explore/peek_data.py                                        # rel-f1 / driver-top3
+    python scripts/explore/peek_data.py --dataset rel-event --task user-ignore
 
 What it prints:
 1. The validation and test cutoff dates. Training examples have prediction times before the validation
@@ -20,7 +20,7 @@ What it prints:
 A healthy run prints all of this without errors. The first run downloads the data; later runs read the
 local cache.
 
-Where it fits: proposal step P2 (datasets), the first look at the data.
+Where it fits: the first look at the data.
 """
 
 import argparse

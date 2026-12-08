@@ -1,4 +1,4 @@
-"""M2: average train_rdl.py runs over seeds and print a markdown table for the report.
+"""Average train_rdl.py runs over seeds and print a markdown table.
 
 What this answers:
     Training has randomness (weight initialization, batch order, sampled neighborhoods), so one run can be
@@ -6,8 +6,8 @@ What this answers:
     spread over seeds, so a difference between setups can be judged against run-to-run noise.
 
 How to run (from the repo root), after train_rdl.py has been run for a few seeds:
-    python scripts/summarize_runs.py --dataset rel-event --task user-ignore
-    python scripts/summarize_runs.py --dataset rel-event --task user-ignore --metric list_auroc
+    python scripts/scorer/summarize_runs.py --dataset rel-event --task user-ignore
+    python scripts/scorer/summarize_runs.py --dataset rel-event --task user-ignore --metric list_auroc
 
 Reads every outputs/<dataset>/<task>/rdl_*_ep*_seed*.json and groups runs by training configuration.
 Writes nothing; it prints the table.
