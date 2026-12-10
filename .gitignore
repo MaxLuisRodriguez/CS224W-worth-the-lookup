@@ -23,3 +23,8 @@ checkpoints/
 .env
 *.pem
 *.local.json
+
+# Course reports stay out of the public repository
+reports/
+milestone/
+proposal/

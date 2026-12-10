@@ -108,7 +108,6 @@ flowchart LR
 │   └── checks/           end-to-end checks of the environment, the sampler and saved weights
 ├── tests/                unit tests on a small rel-f1 call list; see tests/README.md
 ├── results/              per-list results behind the write-up; see results/README.md
-├── reports/              project proposal and interim report
 └── infra/aws/            optional cloud settings used for the GPU runs
 ```
 
