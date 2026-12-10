@@ -166,7 +166,7 @@ A GPU is recommended (the runs used NVIDIA L4 GPUs); building the `rel-event` gr
 |---|---|---|
 | Train the scorer (complete graphs, random hiding, lookup-shaped views, views plus state; three seeds) | `scripts/scorer/train_rdl.py` | 3.1, 8 |
 | Generate value-model training data on training days (EIG targets at six pauses per list) | `scripts/value/gen_value_data.py` | 3.4 |
-| Train the value models (MLP, GraphSAGE, GAT, transformer, LightGBM, and the ACO-style nearest-neighbour model; EIG or DIME-style targets) | `scripts/value/train_value.py` | 3.4, 3.5 |
+| Train the value models (MLP, GraphSAGE, GAT, transformer, LightGBM, and the ACO-style nearest-neighbour model; EIG or DIME-style targets) | `scripts/value/train_value.py` | 3.4, 7 |
 | Run every policy on the same call lists at each budget, with counts visible or hidden (`--pulls all`) | `scripts/retrieval/run_frontier.py` | 5–8 |
 | No-lookup models that use row counts | `scripts/retrieval/count_baseline.py` | 6, 7 |
 | Paired comparisons with bootstrap intervals | `scripts/retrieval/compare_policies.py` | 4–8 |
