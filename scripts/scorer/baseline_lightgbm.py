@@ -22,6 +22,8 @@ How to read the output:
     extra reference line with fig_frontier.py --ref.
 """
 import argparse
+import json
+from pathlib import Path
 
 import lightgbm as lgb
 import pandas as pd
@@ -35,8 +37,10 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--dataset", default="rel-f1")
 parser.add_argument("--task", default="driver-top3")
 parser.add_argument("--list_size", type=int, default=128)
-# Entity-table columns to leave out of the features, e.g. joinedAt, which can postdate t (default: none).
+# Entity-table columns to leave out of the features (default: none).
 parser.add_argument("--drop_cols", nargs="*", default=[])
+# Save the metrics as JSON too: --save default -> lightgbm_ownrow.json, --save fix -> lightgbm_ownrow_fix.json.
+parser.add_argument("--save", default="")
 args = parser.parse_args()
 
 # Load the dataset, the task (what to predict, for which table) and the database (every table).
@@ -56,7 +60,7 @@ both = both.merge(entity.df, left_on=task.entity_col, right_on=entity.pkey_col, 
 
 # Features = everything except ids, the label, the prediction time, and the split marker.
 drop = {"split", task.entity_col, entity.pkey_col, task.target_col, task.time_col}
-# Also leave out any columns named with --drop_cols.
+# Also leave out any columns named with --drop_cols (e.g. joinedAt, which can postdate t).
 drop |= set(args.drop_cols)
 X = both.drop(columns=[c for c in both.columns if c in drop])
 # LightGBM needs numbers or categories, so convert the two column kinds it cannot use directly.
@@ -77,6 +81,13 @@ clf.fit(X[is_train], y[is_train])
 val_scores = clf.predict_proba(X[~is_train])[:, 1]     # probability of class 1 for each val row
 
 # Report. task.evaluate needs the scores in the validation table's order, which the left join kept.
+official = task.evaluate(val_scores, task.get_table("val"))
+lists = call_list_metrics(y[~is_train], val_scores, args.list_size)
 print("features used:", list(X.columns))
-print("RelBench val metrics:", task.evaluate(val_scores, task.get_table("val")))
-print(f"call lists of {args.list_size}:", call_list_metrics(y[~is_train], val_scores, args.list_size))
+print("RelBench val metrics:", official)
+print(f"call lists of {args.list_size}:", lists)
+if args.save:
+    out = Path("outputs") / args.dataset / args.task / f"lightgbm_ownrow{'' if args.save == 'default' else '_' + args.save}.json"
+    out.write_text(json.dumps({"args": vars(args), "features": list(X.columns),
+                               "val": {"roc_auc": float(official["roc_auc"]), **lists}}, indent=2))
+    print("saved", out)

@@ -45,6 +45,9 @@ parser.add_argument("--lists", type=int, default=10)
 parser.add_argument("--size", type=int, default=128)
 # Suffix for the output file, so runs on other models don't overwrite table_value.json.
 parser.add_argument("--name", default="")
+# Which task split the lists come from. Use "train" to choose a table order for the ordered
+# heuristics without touching validation labels (train lists use seeds 200000+, apart from gen_value_data's).
+parser.add_argument("--split", default="val", choices=["val", "train"])
 args = parser.parse_args()
 
 # Load the data, build the graph, and load the frozen trained model (the same way as run_frontier.py).
@@ -58,7 +61,7 @@ out_dir = Path("outputs") / args.dataset / args.task
 rows = []
 for seed in range(args.lists):
     # Draw one call list: N prospects and their sampled 2-hop neighborhoods, all in one batch.
-    batch, _, _ = sample_call_list(data, task, "val", args.size, seed)
+    batch, _, _ = sample_call_list(data, task, args.split, args.size, seed + (200_000 if args.split == "train" else 0))
     batch = batch.to(device)
     # The baseline: AUROC with zero lookups (only the prospects' own rows are visible).
     zero = CallList(batch, entity).metrics(model)["auroc"]
@@ -102,6 +105,16 @@ for table in sorted({r["table"] for r in rows}):
     # "per 100 lookups" = 100 * average gain / average lookups.
     print(f"| {table} | {pc:.0f} | {pg:+.3f} | {100 * pg / pc:+.3f} | {ac:.0f} | {ag:+.3f} | {100 * ag / ac:+.3f} |")
 # Save the raw per-list rows, so the table can be rebuilt or analyzed further later.
+# The table order for the ordered heuristics, most valuable pull first (tables nobody can pull
+# are left out). Saved in the JSON and as a one-line text file that queue scripts pass to --table_order.
+gain = {}
+for table in sorted({r["table"] for r in rows}):
+    r = [x for x in rows if x["table"] == table and x["zero"] is not None and x["pull_cost"] > 0]
+    if r:
+        gain[table] = float(np.mean([x["pull_auroc"] - x["zero"] for x in r]))
+order = sorted(gain, key=lambda t: -gain[t])
+print("\ntable order (pull-only gain, best first):", " ".join(order))
+(out_dir / (f"table_order_{args.name}.txt" if args.name else "table_order.txt")).write_text(" ".join(order))
 out = out_dir / (f"table_value_{args.name}.json" if args.name else "table_value.json")
-out.write_text(json.dumps({"args": vars(args), "rows": rows}, indent=1))
+out.write_text(json.dumps({"args": vars(args), "rows": rows, "order": order, "pull_gain": gain}, indent=1))
 print("\nsaved", out)

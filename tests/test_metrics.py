@@ -25,3 +25,16 @@ def test_worst_ranking_puts_positives_last():
     scores = [0.1, 0.9, 0.2, 0.8, 0.7]   # the two positives have the two lowest scores
 
     assert precision_at_k(y, scores, k=2) == 0.0
+
+def test_bootstrap_p_and_holm():
+    import numpy as np
+    from wtl.metrics import bootstrap_ci, bootstrap_p, holm
+    rng = np.random.default_rng(0)
+    clear = rng.normal(0.1, 0.05, size=100)            # mean far from 0
+    null = rng.normal(0.0, 0.05, size=100)
+    assert bootstrap_p(clear) < 0.001
+    assert bootstrap_p(null) > 0.05 or (bootstrap_ci(null)[0] > 0 or bootstrap_ci(null)[1] < 0)
+    # Holm: known small example, monotone, never below the raw p-value.
+    adj = holm([0.01, 0.04, 0.03, 0.005])
+    assert np.allclose(adj, [0.03, 0.06, 0.06, 0.02])
+    assert all(a >= p for a, p in zip(adj, [0.01, 0.04, 0.03, 0.005]))

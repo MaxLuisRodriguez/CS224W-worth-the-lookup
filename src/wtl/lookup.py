@@ -65,8 +65,9 @@ def sample_call_list(data, task, split: str, size: int, seed: int, num_neighbors
         rows:    the task-table rows drawn, in batch order (DataFrame)
         one_day: True if every prospect shares one prediction time
     """
-    # The task table has one row per (prospect, prediction time), plus the label.
-    table = task.get_table(split)
+    # The task table has one row per (prospect, prediction time), plus the label. RelBench hides the test
+    # labels unless asked (mask_input_cols=False); the paper reads them once, for the final test-day results.
+    table = task.get_table(split, mask_input_cols=False) if split == "test" else task.get_table(split)
     df = table.df
 
     # Step 1: choose a day. Count rows per prediction time and keep the times with at least `size` rows.
@@ -150,6 +151,39 @@ def find_hops(batch, entity_table: str, num_prospects: int):
 #
 # The lookup environment
 #
+# Cost models (CallList.price). "unit" is the setting of every main result; "pages" is a robustness check with
+# heterogeneous prices: a pull costs one unit per page of PAGE_SIZE rows it returns.
+COST_MODELS = ("unit", "pages")
+PAGE_SIZE = 10
+
+
+def pages(n_rows: int) -> int:
+    """Price of a pull returning n_rows rows under the "pages" cost model: ceil(n_rows / PAGE_SIZE), at least 1."""
+    return max(1, -(-int(n_rows) // PAGE_SIZE))
+
+
+STATE_DIM = 6                   # numbers per (prospect, pullable table) in pull_state()
+STATE_PAGE = 10                 # rows per page when pulls are paged
+
+
+def pull_tables(edge_types, entity_table: str) -> list:
+    """Every table with a foreign key into the prospects' table, in a fixed order (the schema, not the data)."""
+    return sorted({s for s, _, d in edge_types if d == entity_table and s != entity_table})
+
+
+def state_rows(got, done, total, visible: bool) -> torch.Tensor:
+    """What the agent knows about each (prospect, table): [..., STATE_DIM].
+
+    [not looked up, partly read, read and empty, read with rows, log(1 + rows read), log(1 + all rows) if visible].
+    Args: got = rows read so far, done = fully read (bool), total = rows that exist (only used if visible).
+    """
+    got, total = got.float(), total.float()
+    if visible:                                           # a known-empty table needs no lookup
+        done = done | (total == 0)
+    unknown, partial = ~done & (got == 0), ~done & (got > 0)
+    return torch.stack([unknown.float(), partial.float(), (done & (got == 0)).float(), (done & (got > 0)).float(),
+                        torch.log1p(got) / 5, torch.log1p(total) / 5 if visible else torch.zeros_like(got)], -1)
+
 
 class CallList:
     """One call list's lookup state: what has been fetched, what can be fetched next, and what it cost.
@@ -158,13 +192,29 @@ class CallList:
     to see how well the frozen model ranks the list with only the fetched rows.
     """
 
-    def __init__(self, batch, entity_table: str):
+    def __init__(self, batch, entity_table: str, cost_model: str = "unit", pulls: str = "existing",
+                 page: int = 0):
         """Set up an empty lookup state for one sampled call list.
 
         Args:
             batch:        the call list's sampled HeteroData batch (from sample_call_list)
             entity_table: the prospects' table, e.g. "users" on rel-event
+            cost_model:   what a paid lookup costs (see price()): "unit" (every lookup costs 1, the default and
+                          the setting of every main result) or "pages" (a pull costs one unit per page of
+                          PAGE_SIZE rows it returns, an enrichment costs 1)
+            pulls:        which pulls are legal. "existing" (the initial test
+                          setting): only (prospect, table) pairs that have rows, so the legal set itself tells
+                          the agent which tables are empty. "all": every (prospect, pullable table) pair; the agent
+                          does not know which are empty, and a pull that finds no rows still costs 1.
+            page:         0 = a pull returns all of a prospect's rows in a table (every reported result).
+                          k = a pull returns the next k rows, newest first; the same pull stays legal until the table is
+                          read to the end. With pulls="all" the agent only learns that from a page shorter than k.
         """
+        if cost_model not in COST_MODELS:
+            raise ValueError(f"unknown cost model {cost_model!r}")
+        if pulls not in ("existing", "all"):
+            raise ValueError(f"unknown pulls mode {pulls!r}")
+        self.cost_model, self.pulls, self.page = cost_model, pulls, page
         # The batch and its shape: seed_time has one entry per prospect, so its length is N.
         self.batch = batch
         self.entity = entity_table
@@ -177,6 +227,18 @@ class CallList:
         # Every (prospect, table) pair where the prospect has rows. Sorted, so each prospect's tables come in
         # alphabetical order.
         self.pull_options = sorted({(int(i), t) for t, own in self.owner.items() for i in own.tolist()})
+        self.nonempty = set(self.pull_options)
+        self.tables = pull_tables(batch.edge_types, entity_table)
+        if pulls == "all":
+            # Every table with a foreign key into the prospects' table, whether or not this prospect has rows there.
+            self.pull_options = [(i, t) for i in range(self.n) for t in self.tables]
+        # Rows per (prospect, table): how many exist, and how many pulls have read so far.
+        self.total = torch.zeros(self.n, len(self.tables), dtype=torch.long)
+        for j, t in enumerate(self.tables):
+            if t in self.owner and self.owner[t].numel():
+                self.total[:, j] = torch.bincount(self.owner[t].cpu(), minlength=self.n)
+        self.got = torch.zeros_like(self.total)
+        self._order = {}                                                     # (prospect, table) -> n_ids, newest first
         # The cache starts with only the prospects themselves: the agent knows who is on its list.
         self.revealed = {nt: set() for nt in batch.node_types}             # the cache: fetched n_ids
         self.revealed[entity_table].update(batch[entity_table].n_id[: self.n].tolist())
@@ -239,6 +301,50 @@ class CallList:
         return out
 
 
+    def _next_page(self, i: int, t: str) -> list:
+        """The n_ids the next page of pull(i, t) returns (page mode), newest first; [] at the end or if there are none."""
+        if t not in self.hop1:
+            return []
+        if (i, t) not in self._order:
+            rows = self.hop1[t][self.owner[t] == i]
+            if "time" in self.batch[t]:
+                rows = rows[torch.argsort(self.batch[t].time[rows], descending=True, stable=True)]
+            self._order[(i, t)] = self.batch[t].n_id[rows].tolist()
+        g = int(self.got[i, self.tables.index(t)])
+        return self._order[(i, t)][g: g + self.page]
+
+    def _after_pull(self, i: int, t: str) -> tuple:
+        """(rows read, fully read) for (i, t) after one more pull of it."""
+        j = self.tables.index(t)
+        if not self.page:
+            return int(self.total[i, j]), True
+        n = len(self._next_page(i, t))
+        g = int(self.got[i, j]) + n
+        return g, (g >= int(self.total[i, j])) if self.pulls == "existing" else n < self.page
+
+    def pull_state(self, visible: bool, extra=None) -> torch.Tensor:
+        """[N, tables * STATE_DIM]: what is known about every (prospect, table), for a scorer with aware != "none".
+
+        `visible` scorers also see how many rows exist. `extra` is a what-if pull, as in masks().
+        """
+        done = torch.zeros_like(self.total, dtype=torch.bool)
+        for i, t in self.pulled:
+            done[i, self.tables.index(t)] = True
+        got = self.got.clone()
+        if extra is not None and extra[0] == "pull":
+            j = self.tables.index(extra[2])
+            got[extra[1], j], d = self._after_pull(extra[1], extra[2])
+            done[extra[1], j] = bool(done[extra[1], j]) or d
+        return state_rows(got, done, self.total, visible).flatten(1).to(self.y.device)
+
+    def _states(self, model, actions: list):
+        """One pull_state per what-if action (None = the current state), or None for a scorer that does not use it."""
+        mode = getattr(model, "aware", "none")
+        if mode == "none":
+            return None
+        base = self.pull_state(mode == "visible")
+        return [base if a is None or a[0] != "pull" else self.pull_state(mode == "visible", a) for a in actions]
+
     def _new_ids(self, action) -> tuple:
         """The table and the n_ids an action would add to the cache (empty set = cache hit).
 
@@ -247,6 +353,10 @@ class CallList:
         kind, a, b = action
         # A pull ("pull", prospect, table): that prospect's hop-1 rows in the table, minus what is cached.
         if kind == "pull":
+            if b not in self.hop1:                                           # "all" mode: nobody has rows there
+                return b, set()
+            if self.page:
+                return b, set(self._next_page(a, b)) - self.revealed[b]
             rows = self.hop1[b][self.owner[b] == a]
             return b, set(self.batch[b].n_id[rows].tolist()) - self.revealed[b]
         # An enrich ("enrich", table, n_id) is legal only if some fetched hop-1 row points to that entity.
@@ -259,24 +369,53 @@ class CallList:
         raise ValueError(f"list before get: no pulled row points to {a} {b}")
 
 
+    def price(self, action) -> int:
+        """What a lookup costs if it reveals anything new (a cache hit is always free).
+
+        "unit":  every lookup costs 1.
+        "pages": a pull returns all of a prospect's rows in one table and costs one unit per page of PAGE_SIZE
+                 rows (at least 1), like a paginated enrichment API; an enrichment returns one row and costs 1.
+                 The page count uses all of the pull's rows, which is also what the value models see (their
+                 "log_rows" feature), so a policy can know a lookup's price before making it.
+        """
+        if self.cost_model == "unit" or action[0] != "pull":
+            return 1
+        _, i, t = action
+        n_rows = int((self.owner[t] == i).sum()) if t in self.owner else 0
+        return pages(n_rows)
+
     def apply(self, action, prospect=None) -> int:
-        """Perform one lookup, charged to `prospect` if given. Returns its cost: 1, or 0 on a cache hit."""
+        """Perform one lookup, charged to `prospect` if given. Returns its cost: price(action), or 0 on a cache hit."""
         # A repeated pull is free. A first pull is recorded even if it turns out to reveal nothing new.
         if action[0] == "pull":
             if (action[1], action[2]) in self.pulled:
                 return 0
-            self.pulled.add((action[1], action[2]))
-        # Nothing new to reveal: a cache hit, no charge.
-        table, new = self._new_ids(action)
+            table, new = self._new_ids(action)                                # before the read position moves
+            j = self.tables.index(action[2])
+            empty = not self._next_page(action[1], action[2]) if self.page else (action[1], action[2]) not in self.nonempty
+            self.got[action[1], j], done = self._after_pull(action[1], action[2])
+            if done:
+                self.pulled.add((action[1], action[2]))
+        # Nothing new to reveal: a cache hit, no charge. In "all" mode a pull that finds no rows is still paid for:
+        # the agent could not know that the table was empty.
+        if action[0] != "pull":
+            table, new = self._new_ids(action)
         if not new:
+            if self.pulls == "all" and action[0] == "pull" and empty:
+                self.cost += 1
+                self.fetched["(empty)"] = self.fetched.get("(empty)", 0) + 1
+                if prospect is not None:
+                    self.spent[prospect] += 1
+                return 1
             return 0
         # A paid lookup: add the ids to the cache and charge it to the list, the table and the prospect.
         self.revealed[table] |= new
-        self.cost += 1
-        self.fetched[table] = self.fetched.get(table, 0) + 1
+        c = self.price(action)
+        self.cost += c
+        self.fetched[table] = self.fetched.get(table, 0) + 1          # lookups (not cost units) per table
         if prospect is not None:
-            self.spent[prospect] += 1
-        return 1
+            self.spent[prospect] += c
+        return c
 
     def masks(self, extra=None) -> dict:
         """{table: bool per sampled row}, True where fetched: the model's `revealed`. `extra` adds one action.
@@ -306,12 +445,63 @@ class CallList:
 
         # eval() puts any layers that act differently during training into inference mode. In drop mode, the
         # model removes every edge that touches an unfetched row, so unfetched rows send no messages.
+        # score_many gives exactly model(batch, revealed=..., hide="drop") but skips the unfetched rows, which
+        # is much faster while little is fetched (tests/test_scores_many.py checks the two agree).
         model.eval()
-        return torch.sigmoid(model(self.batch, self.entity, revealed=self.masks(extra), hide="drop"))
+        return torch.sigmoid(model.score_many(self.batch, self.entity, [self.masks(extra)], states=self._states(model, [extra]))[0])
+
+    @torch.no_grad()
+    def scores_many(self, model, actions: list, chunk: int = 8) -> torch.Tensor:
+        """Probabilities for the N prospects under each what-if action: [len(actions), N].
+
+        Same numbers as [scores(model, extra=a) for a in actions], but the shared work is done once
+        (see RDLModel.score_many), so scoring dozens of candidate lookups is several times faster.
+        """
+        model.eval()
+        if not actions:
+            return torch.empty(0, self.n, device=self.y.device)
+        base = self.masks()
+        masks = []
+        for action in actions:
+            table, new = self._new_ids(action)
+            m = dict(base)                                   # tables are shared, except the one that changes
+            if new:
+                ids = torch.tensor(sorted(new), device=self.batch[table].n_id.device)
+                m[table] = base[table] | torch.isin(self.batch[table].n_id, ids)
+            masks.append(m)
+        return torch.sigmoid(model.score_many(self.batch, self.entity, masks, chunk=chunk, states=self._states(model, actions)))
 
     def metrics(self, model) -> dict:
         """AUROC, AP and P@K of the list as it stands (see wtl.metrics.list_metrics)"""
         return list_metrics(self.y.cpu().numpy(), self.scores(model).cpu().numpy())
+
+def unshare(batch, entity_table: str):
+    """A copy of a call list's batch in which no two prospects share any row (a control for sharing).
+
+    The lookup cache is keyed on database row ids (n_id), so an entity two prospects both point to is fetched
+    once for both. Here every sampled row's id is replaced by (its prospect, its original id), so each prospect
+    has its own copy: fetching an event for one prospect reveals nothing for another, and coverage-style
+    policies see every entity as informing one prospect. Scores are unaffected (the model never reads n_id),
+    and rows repeated within one prospect's own neighborhood stay shared within that prospect.
+
+    Args:
+        batch:        the call list's sampled HeteroData batch
+        entity_table: the prospects' table (gives the number of prospects)
+
+    Returns:
+        A copy of the batch with new n_id tensors (the original batch is not changed).
+    """
+    out = batch.clone()
+    n = int(out[entity_table].seed_time.size(0))                     # prospects on the list
+    for nt in out.node_types:
+        # out[nt].batch: which prospect's sampled tree each row belongs to (sampling is per prospect).
+        # New id = (original id, prospect) packed as id * n + prospect. Sorting by the new id sorts by the
+        # original id first, so policies that break ties by entity id (coverage, via unique()) see entities in
+        # the same order as on the shared list; only the sharing changes. (An earlier version packed
+        # prospect * big + id, which also reordered ties by prospect.)
+        out[nt].n_id = out[nt].n_id * n + out[nt].batch.long()
+    return out
+
 
 def fetch_all(cl: CallList) -> float:
     """Full information: every pull, then every entity the pulled rows list, until nothing is left.
@@ -320,7 +510,8 @@ def fetch_all(cl: CallList) -> float:
     """
     # Step 1: pull every (prospect, table) pair, each charged to its prospect.
     for i, t in cl.legal_pulls():
-        cl.apply(("pull", i, t), i)
+        while (i, t) not in cl.pulled:                        # one pull, or every page in page mode
+            cl.apply(("pull", i, t), i)
     # Step 2: measure sharing. Each candidate entry is one (entity, prospect) pair, so counting how often an
     # entity id appears gives the number of prospects that point to it.
     cands = cl.enrich_candidates()

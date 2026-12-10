@@ -49,7 +49,12 @@ def load(dataset_name: str, task_name: str):
 
     # load_dataset(name): finds the dataset (downloading its files if they are not on disk yet) and
     # returns an object that knows its tables and tasks. load_task(name) does the same for one task.
-    dataset = load_dataset(dataset_name)
+    if dataset_name.startswith("synth-"):
+        # Synthetic grid cells (wtl.synth) are generated locally on first use; RelBench names are unaffected.
+        from wtl.synth import ensure_dataset
+        dataset = load_dataset(ensure_dataset(dataset_name))
+    else:
+        dataset = load_dataset(dataset_name)
     task = dataset.load_task(task_name)
 
     # get_db(): builds the full database as pandas tables. By default it drops every row dated after

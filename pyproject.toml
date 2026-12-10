@@ -18,6 +18,7 @@ dependencies = [
     "numpy",
     "pandas",
     "scikit-learn",
+    "scipy",
 ]
 
 # Optional extras: pip install -e ".[all]" installs every one of them.
@@ -25,8 +26,9 @@ dependencies = [
 baseline = ["lightgbm"]                                       # scripts/scorer/baseline_lightgbm.py
 plots = ["matplotlib"]                                        # scripts/retrieval/fig_frontier.py
 explore = ["duckdb", "pyarrow", "pyyaml", "huggingface_hub"]  # scripts/explore/{dataset_card,sharing_stats}.py
+research = ["lightgbm", "matplotlib", "pillow"]               # value models, graph-free scorer, synthetic grid, report figures
 test = ["pytest"]
-all = ["wtl[baseline,plots,explore,test]"]
+all = ["wtl[baseline,plots,explore,research,test]"]
 
 # How to build the package: the standard setuptools backend.
 [build-system]

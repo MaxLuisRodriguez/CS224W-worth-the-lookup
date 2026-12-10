@@ -147,3 +147,36 @@ def bootstrap_ci(values, n_boot: int = 2000, seed: int = 0) -> tuple:
 
     # np.percentile(a, q): the value below which q percent of a falls.
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
+def bootstrap_p(values, n_boot: int = 10000, seed: int = 0) -> float:
+    """Two-sided paired-bootstrap p-value for "the mean of `values` is 0" (one value per call list).
+
+    Resamples lists as bootstrap_ci does and counts how often the resampled mean lands on each side of 0:
+    p = 2 * min(share <= 0, share >= 0), with +1 smoothing so it is never exactly 0 (the smallest possible
+    value is about 2 / n_boot). Inverting it gives the percentile interval: p < 0.05 exactly when the 95%
+    interval excludes 0 (up to resampling noise).
+    """
+    values = np.asarray(values, dtype=float)
+    rng = np.random.default_rng(seed)
+    means = rng.choice(values, size=(n_boot, len(values)), replace=True).mean(axis=1)
+    below = (np.sum(means <= 0) + 1) / (n_boot + 1)
+    above = (np.sum(means >= 0) + 1) / (n_boot + 1)
+    return float(min(1.0, 2 * min(below, above)))
+
+
+def holm(pvals) -> list:
+    """Holm-Bonferroni adjusted p-values (same order as the input); reject where adjusted p <= alpha.
+
+    Sort the m p-values ascending; the i-th smallest (i = 0..m-1) is multiplied by (m - i), and the running
+    maximum keeps the adjusted values monotone. Controls the family-wise error rate at alpha.
+    """
+    p = np.asarray(pvals, dtype=float)
+    order = np.argsort(p, kind="stable")
+    m = len(p)
+    adj = np.empty(m)
+    running = 0.0
+    for i, j in enumerate(order):
+        running = max(running, min(1.0, (m - i) * p[j]))
+        adj[j] = running
+    return adj.tolist()

@@ -42,7 +42,9 @@ for path in sorted((Path("outputs") / args.dataset / args.task).glob("rdl_*_ep*_
     # "args" holds the command-line settings that produced this run.
     a = run["args"]
     config = f"{a['train_reveal']}, {a['hide']}, {a['epochs']} ep"   # one row of the table per configuration
-    # Runs saved with a --tag (e.g. "fix") get their own rows.
+    # Runs saved with another scorer or a --tag (e.g. "fix") get their own rows.
+    if a.get("scorer", "sage") != "sage":
+        config += f", {a['scorer']}"
     if a.get("tag"):
         config += f", {a['tag']}"
     # "val" maps each reveal level p (saved as a string key) to that level's metrics.

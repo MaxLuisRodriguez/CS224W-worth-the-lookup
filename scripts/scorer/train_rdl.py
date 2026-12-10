@@ -42,10 +42,11 @@ from torch.nn import BCEWithLogitsLoss
 from torch_geometric.seed import seed_everything
 
 from wtl.data import build_graph, column_stypes, load, make_loader
-from wtl.runs import graph_for
+from wtl.runs import graph_for, model_kwargs
 from wtl.metrics import call_list_metrics
 from wtl.model import RDLModel
-from wtl.reveal import random_reveal
+from wtl.lookup import pull_tables
+from wtl.reveal import random_reveal, pulls_reveal
 
 # @torch.no_grad(): skip gradient bookkeeping inside this function. We only predict here, never train,
 # so this saves memory and time.
@@ -87,7 +88,7 @@ def main():
     parser.add_argument("--dataset", default="rel-f1")
     parser.add_argument("--task", default="driver-top3")
     # How to train: "full" shows every sampled row; "random" hides a fresh random share in every batch.
-    parser.add_argument("--train_reveal", choices=["full", "random"], default="full")
+    parser.add_argument("--train_reveal", choices=["full", "random", "pulls"], default="full")
     # What "hidden" means: "drop" deletes hidden rows from the graph; "mask" keeps them as blank stubs.
     parser.add_argument("--hide", choices=["drop", "mask"], default="drop")
     # Training length, Adam's step size (learning rate), and how many targets go into one mini-batch.
@@ -98,12 +99,31 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     # Reveal levels to evaluate at: 1.0 = every row visible, 0.0 = only the targets' own rows.
     parser.add_argument("--eval_p", type=float, nargs="+", default=[1.0, 0.75, 0.5, 0.25, 0.0])
+    # Options added after the milestone. Every default reproduces the milestone runs exactly.
+    # Message-passing layers: GraphSAGE (milestone), GAT, or a graph-transformer layer (see wtl/scorers.py).
+    parser.add_argument("--scorer", choices=["sage", "gat", "transformer"], default="sage")
     # Feature columns to leave out, each "table.column" (e.g. users.joinedAt, which can postdate predictions).
     parser.add_argument("--drop_cols", nargs="*", default=[])
     # Give the targets' own rows no "how recent" vector (their timestamp can postdate the prediction).
     parser.add_argument("--no_target_time", action="store_true")
+    # Cap on mini-batches per epoch, for datasets with millions of training targets (0 = no cap).
+    parser.add_argument("--max_steps", type=int, default=0)
     # Extra label appended to the output file names, to keep variants apart (e.g. "fix").
     parser.add_argument("--tag", default="")
+    # Graph-structure ablations (defaults = the standard model). Rounds of message passing: 1 means the
+    # targets only see their own rows, never the entities behind them.
+    parser.add_argument("--num_layers", type=int, default=2)
+    # How a row combines its neighbors within one edge type: "sum" keeps counts, "mean" and "max" lose them.
+    parser.add_argument("--aggr", choices=["sum", "mean", "max"], default="sum")
+    # Shuffle which row each edge comes from (keeps every row and every degree; see model.restructure_edges).
+    parser.add_argument("--rewire", choices=["none", "nontarget", "all"], default="none")
+    # The scorer is told what has been looked up (wtl.lookup.state_rows); "visible" also sees row counts. Needs
+    # --train_reveal pulls, which reveals rows the way lookups do (wtl.reveal.pulls_reveal).
+    parser.add_argument("--aware", choices=["none", "hidden", "visible"], default="none")
+    # Max sampled rows per edge type at hop 1 and hop 2 (RelBench used 64 on rel-trial).
+    parser.add_argument("--num_neighbors", type=int, nargs=2, default=[128, 64])
+    # Tables whose edges are removed entirely (e.g. user_friends), so their rows never reach the targets.
+    parser.add_argument("--ignore_tables", nargs="*", default=[])
     args = parser.parse_args()
 
 
@@ -122,17 +142,20 @@ def main():
     # build_graph: each row becomes a node with its columns encoded as tensors; each foreign key becomes
     # an edge. column_stypes says how each column is encoded (number, category, text, date).
     # col_stats holds per-column statistics (means, category lists) that the model's encoders need.
-    # graph_for (wtl/runs.py) builds the graph without any --drop_cols, with its own cache folder in that case.
+    # graph_for (wtl/runs.py) does the same, minus any --drop_cols, with its own cache folder in that case.
     _, data, col_stats = graph_for(args.dataset, args.task, args.drop_cols)
     # Loaders hand out mini-batches of targets, each with its sampled 2-hop neighborhood from before its
     # prediction time. Training batches are shuffled. Validation keeps table order, so the predictions
     # line up with the labels in val_table.
-    train_loader, _ = make_loader(data, task, "train", batch_size=args.batch_size, shuffle=True)
-    val_loader, val_table = make_loader(data, task, "val", batch_size=args.batch_size)
+    train_loader, _ = make_loader(data, task, "train", tuple(args.num_neighbors), batch_size=args.batch_size, shuffle=True)
+    val_loader, val_table = make_loader(data, task, "val", tuple(args.num_neighbors), batch_size=args.batch_size)
 
     # Step 3: the model, the optimizer and the loss.
     # RDLModel encodes each row's columns, then runs a GNN over the sampled graph: one score per target.
-    model = RDLModel(data, col_stats, target_time=not args.no_target_time).to(device)
+    # An aware scorer needs the lookup state; "pulls" without it shows the same views but not what is missing.
+    assert args.aware == "none" or args.train_reveal == "pulls", "--aware needs --train_reveal pulls"
+    tables = pull_tables(data.edge_types, task.entity_table)
+    model = RDLModel(data, col_stats, **model_kwargs(vars(args)), n_pull_tables=len(tables)).to(device)
     # Adam nudges the weights after every batch; lr sets how big each nudge is.
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     # BCEWithLogitsLoss: binary cross-entropy for 0/1 labels. It takes raw scores (logits) and applies the
@@ -149,11 +172,14 @@ def main():
         # Running totals for this epoch's average loss per target.
         loss_sum, count= 0.0, 0
 
-        for batch in train_loader:
+        for step, batch in enumerate(train_loader):
+            # On very large datasets, stop the epoch early (RelBench's own examples cap steps per epoch too).
+            if args.max_steps and step >= args.max_steps:
+                break
             # Move the mini-batch (node features, edges, labels) to the GPU or CPU.
             batch = batch.to(device)
             # None means "show the model every sampled row".
-            revealed = None
+            revealed, state = None, None
             if args.train_reveal == "random":
                 # a new share each batch: p is drawn uniformly between 0 and 1, then each distinct row is
                 # revealed with probability p. Seeing many amounts of missing data teaches the model to
@@ -161,7 +187,9 @@ def main():
                 revealed = random_reveal(batch, task.entity_table, p = random.random()) 
 
             # Forward pass: one logit (raw score) per target in the batch.
-            logits = model(batch, task.entity_table, revealed=revealed, hide=args.hide)
+            if args.train_reveal == "pulls":
+                revealed, state = pulls_reveal(batch, task.entity_table, tables, args.aware == "visible")
+            logits = model(batch, task.entity_table, revealed=revealed, hide=args.hide, state=state)
             # Compare with the true 0/1 labels, which the loader attached as .y.
             loss = loss_fn(logits, batch[task.entity_table].y.float())
 
@@ -188,7 +216,18 @@ def main():
         # Reset torch's seed so the reveal coin flips start from the same point at every level and in every
         # run. The neighbor sampler is not controlled by this seed, so sampled neighborhoods can still vary.
         torch.manual_seed(1234)
-        scores = predict(model, val_loader, task.entity_table, p, args.hide, device)
+        if args.aware == "none":
+            scores = predict(model, val_loader, task.entity_table, p, args.hide, device)
+        else:
+            # Every table pulled with probability p, whole tables, every listed entity enriched.
+            model.eval()
+            with torch.no_grad():
+                parts = []
+                for b in val_loader:
+                    b = b.to(device)
+                    rv, st = pulls_reveal(b, task.entity_table, tables, args.aware == "visible", p=p, q=1.0, partial=False)
+                    parts.append(torch.sigmoid(model(b, task.entity_table, revealed=rv, hide=args.hide, state=st)).cpu())
+                scores = torch.cat(parts).numpy()
 
         # RelBench's own metrics (roc_auc, etc): task.evaluate compares the scores with the labels of the
         # whole validation table and returns a dict of RelBench's standard metrics for this task.
@@ -211,7 +250,20 @@ def main():
     # Create the folder (and any missing parent folders); fine if it already exists.
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = f"rdl_{args.train_reveal}_{args.hide}_ep{args.epochs}_seed{args.seed}"
-    # A --tag is appended, so variants don't overwrite each other.
+    # Non-default variants get a suffix, so milestone file names stay exactly as they were.
+    if args.aware != "none":
+        stem += f"_aware-{args.aware}"
+    if args.scorer != "sage":
+        stem += f"_{args.scorer}"
+    # Structure ablations get their own suffixes too, so they can never overwrite a standard run.
+    if args.num_layers != 2:
+        stem += f"_L{args.num_layers}"
+    if args.aggr != "sum":
+        stem += f"_{args.aggr}"
+    if args.rewire != "none":
+        stem += f"_rw{args.rewire}"
+    if args.ignore_tables:
+        stem += "_no-" + "-".join(sorted(args.ignore_tables))
     if args.tag:
         stem += f"_{args.tag}"
     # The metrics, as readable JSON.
