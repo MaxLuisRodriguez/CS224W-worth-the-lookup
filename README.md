@@ -6,8 +6,8 @@ Can an agent learn to rank a list of prospects (generalizable across multiple do
 
 After introducing heuristics with equal access to row-count information, simple deterministic policies were able to match the learned policy on tasks it had won previously. Furthermore, with counts hidden, the list-level learned policy did not reliably beat the strongest heuristic. Overall, learning what information to retrieve for each prospect eked out modest gains on two tasks. Additionally, training the scorer on partial graph views rather than complete ones (resembling the limited information available at retrieval time) improved AUROC on all six RelBench tasks at tight budgets.
 
-- **Write-up:** *Worth the Lookup? What Records to Fetch When the Budget Is Tight* (Medium, Stanford CS224W course project, Autumn 2026).
-- **Companion Colab:** [Worth the Lookup Colab](https://colab.research.google.com/drive/1C2VbfdkTny_y9Rg6yaflfAn02pRSXWYy?usp=sharing) walks through the lookup and scoring pipeline end-to-end on one RelBench task, on a CPU.
+- **Write-up:** [*Worth the Lookup? What Records to Fetch When the Budget Is Tight*](https://medium.com/@maxrod/worth-the-lookup-what-records-to-fetch-when-the-budget-is-tight-e8d8d9ba5bfb) (Medium, Stanford CS224W course project, Autumn 2026).
+- **Companion Colab:** [Worth the Lookup Colab](https://colab.research.google.com/drive/1k8vrDx6lY5R12pmsUFqr0KIdom1--te4?usp=sharing) walks through the lookup and scoring pipeline end-to-end on one RelBench task, on a CPU.
 - **This repository:** all of the code behind the write-up (data pipeline, scorer, lookup environment, heuristics, learned value models, adapted active-feature-acquisition baselines, synthetic databases and the analysis scripts) and the per-list results behind its numbers.
 
 **Disclaimer.** All results here are benchmark results and do not serve as evidence from a production system. All row-count analyses and the further scorer-training study were designed post hoc relative to the initial test results; all use newly sampled lists.
